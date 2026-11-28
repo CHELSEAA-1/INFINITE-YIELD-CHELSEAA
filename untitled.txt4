@@ -1,0 +1,1236 @@
+-- MADEE BY TEAM CHELSEALYINE | Client-Side Admin Panel (Mobile & PC Executor)
+local LOGO_URL = "https://files.catbox.moe/ptyfgf.jpeg"
+local BRAND_NAME = "MADEE BY TEAM CHELSEALYINE"
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+
+local LP = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Safe GUI Parent untuk semua Executor (Phone & PC)
+local GuiParent = (typeof(gethui) == "function" and gethui()) or CoreGui
+pcall(function()
+	local test = Instance.new("Folder")
+	test.Parent = GuiParent
+	test:Destroy()
+end)
+if not GuiParent then
+	GuiParent = LP:WaitForChild("PlayerGui")
+end
+
+-- Bersihkan UI lama jika re-execute
+for _, oldName in ipairs({ "ChelseaClientAdmin", "ChelseaFlyControls" }) do
+	local old = GuiParent:FindFirstChild(oldName)
+	if old then
+		pcall(function() old:Destroy() end)
+	end
+end
+
+-- ==================== State & Settings ====================
+local State = {
+	fly = false,
+	flySpeed = 60,
+	flyUp = 0,
+	flyDown = 0,
+	speedEnabled = false,
+	walkSpeed = 32,
+	jumpEnabled = false,
+	jumpPower = 80,
+	noclip = false,
+	infJump = false,
+	clickTp = false,
+	esp = false,
+	fullbright = false,
+	xray = false,
+	antiAfk = true,
+	fov = 70,
+	selectedPlayer = nil,
+}
+
+local Connections = {}
+local EspObjects = {}
+
+-- Simpan Lighting asal untuk restore Fullbright
+local OrigLighting = {
+	Brightness = Lighting.Brightness,
+	ClockTime = Lighting.ClockTime,
+	FogEnd = Lighting.FogEnd,
+	GlobalShadows = Lighting.GlobalShadows,
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+}
+
+-- ==================== Custom Circular Logo Loader ====================
+local function getCustomLogo()
+	local asset = LOGO_URL
+	pcall(function()
+		local loader = (typeof(getcustomasset) == "function" and getcustomasset)
+			or (typeof(getsynasset) == "function" and getsynasset)
+		if typeof(writefile) == "function" and loader then
+			local req = (typeof(syn) == "table" and syn.request)
+				or http_request
+				or request
+				or (typeof(http) == "table" and http.request)
+			local data = typeof(req) == "function" and req({ Url = LOGO_URL, Method = "GET" }).Body
+				or game:HttpGet(LOGO_URL)
+			if data and #data > 0 then
+				writefile("chelsea_admin_logo.png", data)
+				asset = loader("chelsea_admin_logo.png")
+			end
+		end
+	end)
+	return asset
+end
+
+local LOGO_ASSET = getCustomLogo()
+
+-- ==================== Helper Functions ====================
+local function getChar()
+	return LP.Character
+end
+
+local function getHRP()
+	local char = getChar()
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum()
+	local char = getChar()
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function findPlayerByPartialName(query)
+	if not query or query == "" then return nil end
+	query = query:lower()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			if plr.Name:lower():sub(1, #query) == query or plr.DisplayName:lower():sub(1, #query) == query then
+				return plr
+			end
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			if plr.Name:lower():find(query, 1, true) or plr.DisplayName:lower():find(query, 1, true) then
+				return plr
+			end
+		end
+	end
+	return nil
+end
+
+-- ==================== UI Creation (Obsidian Dark + Mobile Friendly) ====================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ChelseaClientAdmin"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = GuiParent
+
+-- Floating Circular Bubble Toggle
+local BubbleBtn = Instance.new("ImageButton")
+BubbleBtn.Name = "CircularBubble"
+BubbleBtn.Size = UDim2.new(0, 50, 0, 50)
+BubbleBtn.Position = UDim2.new(0, 16, 0.42, 0)
+BubbleBtn.BackgroundColor3 = Color3.fromRGB(12, 14, 22)
+BubbleBtn.BorderSizePixel = 0
+BubbleBtn.Image = LOGO_ASSET
+BubbleBtn.ScaleType = Enum.ScaleType.Crop
+BubbleBtn.AutoButtonColor = false
+BubbleBtn.ZIndex = 60
+BubbleBtn.Parent = ScreenGui
+Instance.new("UICorner", BubbleBtn).CornerRadius = UDim.new(1, 0)
+
+local BubbleStroke = Instance.new("UIStroke", BubbleBtn)
+BubbleStroke.Color = Color3.fromRGB(135, 110, 255)
+BubbleStroke.Thickness = 2
+
+-- Main Admin Panel
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "AdminPanel"
+MainFrame.Size = UDim2.new(0, 310, 0, 360)
+MainFrame.Position = UDim2.new(0.5, -155, 0.5, -180)
+MainFrame.BackgroundColor3 = Color3.fromRGB(11, 13, 19)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.ZIndex = 20
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Color = Color3.fromRGB(52, 58, 84)
+MainStroke.Thickness = 1.3
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 38)
+Header.BackgroundColor3 = Color3.fromRGB(16, 19, 29)
+Header.BorderSizePixel = 0
+Header.ZIndex = 21
+Header.Parent = MainFrame
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 12)
+
+local HeaderLogo = Instance.new("ImageLabel")
+HeaderLogo.Size = UDim2.new(0, 24, 0, 24)
+HeaderLogo.Position = UDim2.new(0, 10, 0.5, -12)
+HeaderLogo.BackgroundTransparency = 1
+HeaderLogo.Image = LOGO_ASSET
+HeaderLogo.ScaleType = Enum.ScaleType.Crop
+HeaderLogo.ZIndex = 22
+HeaderLogo.Parent = Header
+Instance.new("UICorner", HeaderLogo).CornerRadius = UDim.new(1, 0)
+
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.Size = UDim2.new(1, -78, 1, 0)
+HeaderTitle.Position = UDim2.new(0, 40, 0, 0)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Text = BRAND_NAME
+HeaderTitle.TextColor3 = Color3.fromRGB(240, 243, 255)
+HeaderTitle.Font = Enum.Font.GothamBold
+HeaderTitle.TextSize = 10.5
+HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
+HeaderTitle.TextTruncate = Enum.TextTruncate.AtEnd
+HeaderTitle.ZIndex = 22
+HeaderTitle.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -34, 0.5, -13)
+MinBtn.BackgroundColor3 = Color3.fromRGB(28, 32, 46)
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.fromRGB(220, 225, 240)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 12
+MinBtn.ZIndex = 22
+MinBtn.Parent = Header
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+-- Command Bar
+local CmdFrame = Instance.new("Frame")
+CmdFrame.Size = UDim2.new(1, -16, 0, 32)
+CmdFrame.Position = UDim2.new(0, 8, 0, 43)
+CmdFrame.BackgroundColor3 = Color3.fromRGB(18, 21, 32)
+CmdFrame.BorderSizePixel = 0
+CmdFrame.ZIndex = 21
+CmdFrame.Parent = MainFrame
+Instance.new("UICorner", CmdFrame).CornerRadius = UDim.new(0, 8)
+local CmdStroke = Instance.new("UIStroke", CmdFrame)
+CmdStroke.Color = Color3.fromRGB(70, 62, 130)
+CmdStroke.Thickness = 1
+
+local CmdBox = Instance.new("TextBox")
+CmdBox.Size = UDim2.new(1, -66, 1, 0)
+CmdBox.Position = UDim2.new(0, 10, 0, 0)
+CmdBox.BackgroundTransparency = 1
+CmdBox.PlaceholderText = "Type command (e.g. ;fly 60, ;esp, ;goto)"
+CmdBox.PlaceholderColor3 = Color3.fromRGB(120, 128, 155)
+CmdBox.Text = ""
+CmdBox.TextColor3 = Color3.fromRGB(245, 247, 255)
+CmdBox.Font = Enum.Font.GothamMedium
+CmdBox.TextSize = 11
+CmdBox.TextXAlignment = Enum.TextXAlignment.Left
+CmdBox.ClearTextOnFocus = false
+CmdBox.ZIndex = 22
+CmdBox.Parent = CmdFrame
+
+local RunCmdBtn = Instance.new("TextButton")
+RunCmdBtn.Size = UDim2.new(0, 50, 0, 24)
+RunCmdBtn.Position = UDim2.new(1, -54, 0.5, -12)
+RunCmdBtn.BackgroundColor3 = Color3.fromRGB(115, 88, 245)
+RunCmdBtn.Text = "RUN"
+RunCmdBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+RunCmdBtn.Font = Enum.Font.GothamBold
+RunCmdBtn.TextSize = 10.5
+RunCmdBtn.ZIndex = 22
+RunCmdBtn.Parent = CmdFrame
+Instance.new("UICorner", RunCmdBtn).CornerRadius = UDim.new(0, 6)
+
+-- Tab Bar
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -16, 0, 28)
+TabBar.Position = UDim2.new(0, 8, 0, 80)
+TabBar.BackgroundTransparency = 1
+TabBar.ZIndex = 21
+TabBar.Parent = MainFrame
+
+local TabLayout = Instance.new("UIListLayout", TabBar)
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.Padding = UDim.new(0, 5)
+TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+-- Status Footer
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -16, 0, 18)
+StatusLabel.Position = UDim2.new(0, 8, 1, -21)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Text = "Client Admin Ready • Tap ;cmds for list"
+StatusLabel.TextColor3 = Color3.fromRGB(150, 160, 195)
+StatusLabel.Font = Enum.Font.GothamSemibold
+StatusLabel.TextSize = 10
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+StatusLabel.ZIndex = 22
+StatusLabel.Parent = MainFrame
+
+local function setStatus(msg)
+	if StatusLabel and StatusLabel.Parent then
+		StatusLabel.Text = msg
+	end
+end
+
+-- Pages Container
+local PagesHolder = Instance.new("Frame")
+PagesHolder.Size = UDim2.new(1, -16, 1, -138)
+PagesHolder.Position = UDim2.new(0, 8, 0, 113)
+PagesHolder.BackgroundTransparency = 1
+PagesHolder.ZIndex = 21
+PagesHolder.Parent = MainFrame
+
+local Tabs = {}
+local Pages = {}
+
+local function createTab(tabName)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0.25, -4, 1, 0)
+	btn.BackgroundColor3 = Color3.fromRGB(20, 24, 36)
+	btn.Text = tabName
+	btn.TextColor3 = Color3.fromRGB(185, 192, 215)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 10.5
+	btn.ZIndex = 22
+	btn.Parent = TabBar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	local page = Instance.new("ScrollingFrame")
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.ScrollBarThickness = 3
+	page.ScrollBarImageColor3 = Color3.fromRGB(115, 88, 245)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.Visible = false
+	page.ZIndex = 21
+	page.Parent = PagesHolder
+
+	local layout = Instance.new("UIListLayout", page)
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+	Tabs[tabName] = btn
+	Pages[tabName] = page
+
+	btn.MouseButton1Click:Connect(function()
+		for k, p in pairs(Pages) do
+			p.Visible = (k == tabName)
+			Tabs[k].BackgroundColor3 = (k == tabName) and Color3.fromRGB(115, 88, 245) or Color3.fromRGB(20, 24, 36)
+			Tabs[k].TextColor3 = (k == tabName) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 192, 215)
+		end
+	end)
+
+	return page
+end
+
+local MainPage = createTab("Move")
+local VisualPage = createTab("Visuals")
+local PlayerPage = createTab("Players")
+local CmdsPage = createTab("Cmds")
+
+-- Aktifkan tab pertama
+Pages["Move"].Visible = true
+Tabs["Move"].BackgroundColor3 = Color3.fromRGB(115, 88, 245)
+Tabs["Move"].TextColor3 = Color3.fromRGB(255, 255, 255)
+
+-- ==================== Dragging & Toggle Logic ====================
+local menuOpen = true
+MinBtn.MouseButton1Click:Connect(function()
+	menuOpen = false
+	MainFrame.Visible = false
+end)
+
+local function bindDrag(handle, target, isBubble)
+	local dragging, moved, dragStart, startPos = false, false, nil, nil
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = input.Position
+			startPos = target.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 6 then
+				moved = true
+			end
+			target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if dragging then
+				dragging = false
+				if isBubble and not moved then
+					menuOpen = not menuOpen
+					MainFrame.Visible = menuOpen
+				end
+			end
+		end
+	end)
+end
+
+bindDrag(BubbleBtn, BubbleBtn, true)
+bindDrag(Header, MainFrame, false)
+
+-- ==================== UI Component Builders ====================
+local ToggleUpdaters = {}
+
+local function addToggle(parent, id, labelText, defaultVal, callback)
+	local state = defaultVal
+
+	local Row = Instance.new("TextButton")
+	Row.Size = UDim2.new(1, -4, 0, 30)
+	Row.BackgroundColor3 = Color3.fromRGB(18, 21, 31)
+	Row.Text = ""
+	Row.AutoButtonColor = false
+	Row.ZIndex = 22
+	Row.Parent = parent
+	Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 7)
+
+	local Title = Instance.new("TextLabel")
+	Title.Size = UDim2.new(1, -54, 1, 0)
+	Title.Position = UDim2.new(0, 10, 0, 0)
+	Title.BackgroundTransparency = 1
+	Title.Text = labelText
+	Title.TextColor3 = Color3.fromRGB(230, 234, 248)
+	Title.Font = Enum.Font.GothamMedium
+	Title.TextSize = 11
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.ZIndex = 23
+	Title.Parent = Row
+
+	local Pill = Instance.new("Frame")
+	Pill.Size = UDim2.new(0, 34, 0, 18)
+	Pill.Position = UDim2.new(1, -42, 0.5, -9)
+	Pill.BackgroundColor3 = state and Color3.fromRGB(115, 88, 245) or Color3.fromRGB(45, 50, 68)
+	Pill.ZIndex = 23
+	Pill.Parent = Row
+	Instance.new("UICorner", Pill).CornerRadius = UDim.new(1, 0)
+
+	local Knob = Instance.new("Frame")
+	Knob.Size = UDim2.new(0, 14, 0, 14)
+	Knob.Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+	Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	Knob.ZIndex = 24
+	Knob.Parent = Pill
+	Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+	local function setVisual(newState, runCb)
+		state = newState
+		TweenService:Create(Pill, TweenInfo.new(0.15), {
+			BackgroundColor3 = state and Color3.fromRGB(115, 88, 245) or Color3.fromRGB(45, 50, 68),
+		}):Play()
+		TweenService:Create(Knob, TweenInfo.new(0.15), {
+			Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7),
+		}):Play()
+		if runCb then
+			callback(state)
+		end
+	end
+
+	Row.MouseButton1Click:Connect(function()
+		setVisual(not state, true)
+	end)
+
+	if id then
+		ToggleUpdaters[id] = setVisual
+	end
+end
+
+local function addValueAdjuster(parent, labelText, initialVal, step, minVal, maxVal, onChange)
+	local currentVal = initialVal
+
+	local Row = Instance.new("Frame")
+	Row.Size = UDim2.new(1, -4, 0, 30)
+	Row.BackgroundColor3 = Color3.fromRGB(18, 21, 31)
+	Row.ZIndex = 22
+	Row.Parent = parent
+	Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 7)
+
+	local Title = Instance.new("TextLabel")
+	Title.Size = UDim2.new(1, -110, 1, 0)
+	Title.Position = UDim2.new(0, 10, 0, 0)
+	Title.BackgroundTransparency = 1
+	Title.Text = labelText .. ": " .. tostring(currentVal)
+	Title.TextColor3 = Color3.fromRGB(225, 230, 245)
+	Title.Font = Enum.Font.GothamMedium
+	Title.TextSize = 11
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.ZIndex = 23
+	Title.Parent = Row
+
+	local MinusBtn = Instance.new("TextButton")
+	MinusBtn.Size = UDim2.new(0, 28, 0, 22)
+	MinusBtn.Position = UDim2.new(1, -66, 0.5, -11)
+	MinusBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 54)
+	MinusBtn.Text = "-"
+	MinusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	MinusBtn.Font = Enum.Font.GothamBold
+	MinusBtn.TextSize = 13
+	MinusBtn.ZIndex = 23
+	MinusBtn.Parent = Row
+	Instance.new("UICorner", MinusBtn).CornerRadius = UDim.new(0, 5)
+
+	local PlusBtn = Instance.new("TextButton")
+	PlusBtn.Size = UDim2.new(0, 28, 0, 22)
+	PlusBtn.Position = UDim2.new(1, -34, 0.5, -11)
+	PlusBtn.BackgroundColor3 = Color3.fromRGB(115, 88, 245)
+	PlusBtn.Text = "+"
+	PlusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	PlusBtn.Font = Enum.Font.GothamBold
+	PlusBtn.TextSize = 13
+	PlusBtn.ZIndex = 23
+	PlusBtn.Parent = Row
+	Instance.new("UICorner", PlusBtn).CornerRadius = UDim.new(0, 5)
+
+	local function update(v)
+		currentVal = math.clamp(v, minVal, maxVal)
+		Title.Text = labelText .. ": " .. tostring(currentVal)
+		onChange(currentVal)
+	end
+
+	MinusBtn.MouseButton1Click:Connect(function()
+		update(currentVal - step)
+	end)
+	PlusBtn.MouseButton1Click:Connect(function()
+		update(currentVal + step)
+	end)
+
+	return update
+end
+
+local function addButton(parent, labelText, callback)
+	local Btn = Instance.new("TextButton")
+	Btn.Size = UDim2.new(1, -4, 0, 30)
+	Btn.BackgroundColor3 = Color3.fromRGB(26, 31, 46)
+	Btn.Text = labelText
+	Btn.TextColor3 = Color3.fromRGB(238, 240, 252)
+	Btn.Font = Enum.Font.GothamBold
+	Btn.TextSize = 11
+	Btn.ZIndex = 22
+	Btn.Parent = parent
+	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 7)
+
+	Btn.MouseButton1Click:Connect(callback)
+	return Btn
+end
+
+-- ==================== Mobile Touch Fly Controls (UP / DOWN) ====================
+local FlyTouchGui = Instance.new("ScreenGui")
+FlyTouchGui.Name = "ChelseaFlyControls"
+FlyTouchGui.ResetOnSpawn = false
+FlyTouchGui.Enabled = false
+FlyTouchGui.Parent = GuiParent
+
+local function makeFlyPadBtn(text, pos)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 56, 0, 44)
+	b.Position = pos
+	b.BackgroundColor3 = Color3.fromRGB(16, 19, 29)
+	b.BackgroundTransparency = 0.2
+	b.Text = text
+	b.TextColor3 = Color3.fromRGB(240, 243, 255)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 12
+	b.Parent = FlyTouchGui
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+	local st = Instance.new("UIStroke", b)
+	st.Color = Color3.fromRGB(115, 88, 245)
+	st.Thickness = 1.5
+	return b
+end
+
+local UpBtn = makeFlyPadBtn("UP ▲", UDim2.new(1, -74, 0.52, -50))
+local DownBtn = makeFlyPadBtn("DN ▼", UDim2.new(1, -74, 0.52, 4))
+
+UpBtn.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+		State.flyUp = 1
+	end
+end)
+UpBtn.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+		State.flyUp = 0
+	end
+end)
+
+DownBtn.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+		State.flyDown = 1
+	end
+end)
+DownBtn.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+		State.flyDown = 0
+	end
+end)
+
+-- ==================== Core Feature Implementations ====================
+-- 1. Phone & PC Fly (Uses Humanoid.MoveDirection + Camera LookVector)
+local flyBV, flyBG
+
+local function enableFly(on)
+	State.fly = on
+	FlyTouchGui.Enabled = on
+	if ToggleUpdaters["fly"] then
+		ToggleUpdaters["fly"](on, false)
+	end
+
+	local hrp = getHRP()
+	local hum = getHum()
+
+	if on and hrp and hum then
+		hum.PlatformStand = true
+		if flyBV then flyBV:Destroy() end
+		if flyBG then flyBG:Destroy() end
+
+		flyBV = Instance.new("BodyVelocity")
+		flyBV.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		flyBV.Velocity = Vector3.zero
+		flyBV.Parent = hrp
+
+		flyBG = Instance.new("BodyGyro")
+		flyBG.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+		flyBG.P = 9e4
+		flyBG.CFrame = hrp.CFrame
+		flyBG.Parent = hrp
+
+		setStatus("Fly Enabled (Speed: " .. State.flySpeed .. ")")
+	else
+		if flyBV then flyBV:Destroy() flyBV = nil end
+		if flyBG then flyBG:Destroy() flyBG = nil end
+		if hum then
+			hum.PlatformStand = false
+		end
+		setStatus("Fly Disabled")
+	end
+end
+
+-- 2. Extra-Sensory Perception (ESP)
+local function clearAllEsp()
+	for plr, objs in pairs(EspObjects) do
+		for _, obj in ipairs(objs) do
+			if obj and obj.Parent then
+				obj:Destroy()
+			end
+		end
+	end
+	table.clear(EspObjects)
+end
+
+local function attachEspToPlayer(plr)
+	if plr == LP or not State.esp then return end
+
+	local function build(char)
+		if not State.esp or not char then return end
+		if EspObjects[plr] then
+			for _, o in ipairs(EspObjects[plr]) do
+				if o and o.Parent then o:Destroy() end
+			end
+		end
+		EspObjects[plr] = {}
+
+		local hl = Instance.new("Highlight")
+		hl.Name = "ChelseaESP_HL"
+		hl.FillColor = (plr.TeamColor and plr.TeamColor.Color) or Color3.fromRGB(135, 110, 255)
+		hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+		hl.FillTransparency = 0.55
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Adornee = char
+		hl.Parent = char
+		table.insert(EspObjects[plr], hl)
+
+		local head = char:WaitForChild("Head", 5)
+		if head and State.esp then
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "ChelseaESP_Tag"
+			bb.Size = UDim2.new(0, 160, 0, 36)
+			bb.StudsOffset = Vector3.new(0, 2.6, 0)
+			bb.AlwaysOnTop = true
+			bb.Adornee = head
+			bb.Parent = head
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, 0, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+			lbl.TextStrokeTransparency = 0.2
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 11
+			lbl.Text = plr.DisplayName
+			lbl.Parent = bb
+
+			table.insert(EspObjects[plr], bb)
+		end
+	end
+
+	if plr.Character then
+		task.spawn(build, plr.Character)
+	end
+	table.insert(Connections, plr.CharacterAdded:Connect(function(char)
+		if State.esp then
+			build(char)
+		end
+	end))
+end
+
+local function setEsp(on)
+	State.esp = on
+	if ToggleUpdaters["esp"] then
+		ToggleUpdaters["esp"](on, false)
+	end
+	if on then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			attachEspToPlayer(plr)
+		end
+		setStatus("ESP Enabled")
+	else
+		clearAllEsp()
+		setStatus("ESP Disabled")
+	end
+end
+
+table.insert(Connections, Players.PlayerAdded:Connect(function(plr)
+	if State.esp then
+		attachEspToPlayer(plr)
+	end
+end))
+
+table.insert(Connections, Players.PlayerRemoving:Connect(function(plr)
+	if EspObjects[plr] then
+		for _, o in ipairs(EspObjects[plr]) do
+			if o and o.Parent then o:Destroy() end
+		end
+		EspObjects[plr] = nil
+	end
+end))
+
+-- 3. Noclip
+local function setNoclip(on)
+	State.noclip = on
+	if ToggleUpdaters["noclip"] then
+		ToggleUpdaters["noclip"](on, false)
+	end
+	if not on then
+		local char = getChar()
+		if char then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = true
+				end
+			end
+		end
+	end
+	setStatus(on and "Noclip Enabled" or "Noclip Disabled")
+end
+
+-- 4. Fullbright
+local function setFullbright(on)
+	State.fullbright = on
+	if ToggleUpdaters["fullbright"] then
+		ToggleUpdaters["fullbright"](on, false)
+	end
+	if on then
+		Lighting.Brightness = 2
+		Lighting.ClockTime = 14
+		Lighting.FogEnd = 100000
+		Lighting.GlobalShadows = false
+		Lighting.Ambient = Color3.fromRGB(200, 200, 200)
+		Lighting.OutdoorAmbient = Color3.fromRGB(200, 200, 200)
+		setStatus("Fullbright Enabled")
+	else
+		Lighting.Brightness = OrigLighting.Brightness
+		Lighting.ClockTime = OrigLighting.ClockTime
+		Lighting.FogEnd = OrigLighting.FogEnd
+		Lighting.GlobalShadows = OrigLighting.GlobalShadows
+		Lighting.Ambient = OrigLighting.Ambient
+		Lighting.OutdoorAmbient = OrigLighting.OutdoorAmbient
+		setStatus("Fullbright Restored")
+	end
+end
+
+-- 5. X-Ray
+local function setXray(on)
+	State.xray = on
+	if ToggleUpdaters["xray"] then
+		ToggleUpdaters["xray"](on, false)
+	end
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		if obj:IsA("BasePart") and not obj:IsDescendantOf(getChar() or Workspace) then
+			obj.LocalTransparencyModifier = on and 0.65 or 0
+		end
+	end
+	setStatus(on and "X-Ray Enabled" or "X-Ray Disabled")
+end
+
+-- 6. Server Hop
+local function serverHop()
+	setStatus("Searching for another server...")
+	pcall(function()
+		local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=50", game.PlaceId)
+		local raw = game:HttpGet(url)
+		local data = HttpService:JSONDecode(raw)
+		if data and data.data then
+			for _, srv in ipairs(data.data) do
+				if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+					TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LP)
+					return
+				end
+			end
+		end
+		setStatus("No available server found")
+	end)
+end
+
+-- ==================== Runtime Loops ====================
+-- Infinite Jump
+table.insert(Connections, UserInputService.JumpRequest:Connect(function()
+	if State.infJump then
+		local hum = getHum()
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end))
+
+-- Click / Tap Teleport
+table.insert(Connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed or not State.clickTp then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		local hrp = getHRP()
+		Camera = Workspace.CurrentCamera
+		if hrp and Camera then
+			local ray = Camera:ViewportPointToRay(input.Position.X, input.Position.Y)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { getChar() }
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+			if result then
+				hrp.CFrame = CFrame.new(result.Position + Vector3.new(0, 3.2, 0))
+				setStatus("Teleported to cursor/tap")
+			end
+		end
+	end
+end))
+
+-- Anti-AFK
+table.insert(Connections, LP.Idled:Connect(function()
+	if State.antiAfk then
+		pcall(function()
+			VirtualUser:CaptureController()
+			VirtualUser:ClickButton2(Vector2.new())
+		end)
+	end
+end))
+
+-- Stepped Loop (Noclip + WalkSpeed + JumpPower)
+table.insert(Connections, RunService.Stepped:Connect(function()
+	local char = getChar()
+	if not char then return end
+
+	if State.noclip then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") and part.CanCollide then
+				part.CanCollide = false
+			end
+		end
+	end
+
+	local hum = getHum()
+	if hum then
+		if State.speedEnabled then
+			hum.WalkSpeed = State.walkSpeed
+		end
+		if State.jumpEnabled then
+			hum.UseJumpPower = true
+			hum.JumpPower = State.jumpPower
+		end
+	end
+end))
+
+-- RenderStepped Loop (Smooth Mobile+PC Fly & ESP Distance Update)
+local lastEspTick = 0
+table.insert(Connections, RunService.RenderStepped:Connect(function()
+	Camera = Workspace.CurrentCamera
+
+	-- Fly Physics
+	if State.fly then
+		local hrp = getHRP()
+		local hum = getHum()
+		if hrp and hum and Camera then
+			if not flyBV or not flyBV.Parent then
+				enableFly(true)
+			end
+			local camCF = Camera.CFrame
+			local moveDir = hum.MoveDirection
+
+			local flatLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+			if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+
+			local flatRight = Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
+			if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+
+			local forwardAmt = moveDir:Dot(flatLook)
+			local rightAmt = moveDir:Dot(flatRight)
+
+			local keyUp = (UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E)) and 1 or 0
+			local keyDown = (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q)) and 1 or 0
+			local vertAmt = (State.flyUp + keyUp) - (State.flyDown + keyDown)
+
+			local velocity = (camCF.LookVector * forwardAmt) + (camCF.RightVector * rightAmt) + Vector3.new(0, vertAmt, 0)
+			if velocity.Magnitude > 1 then
+				velocity = velocity.Unit
+			end
+
+			flyBV.Velocity = velocity * State.flySpeed
+			flyBG.CFrame = camCF
+		end
+	end
+
+	-- Update ESP Distance & Health labels
+	if State.esp and tick() - lastEspTick >= 0.25 then
+		lastEspTick = tick()
+		local myHrp = getHRP()
+		for plr, objs in pairs(EspObjects) do
+			local bb = objs[2]
+			local lbl = bb and bb:FindFirstChildOfClass("TextLabel")
+			local tChar = plr.Character
+			local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart")
+			local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+			if lbl and tHrp and myHrp then
+				local dist = math.floor((tHrp.Position - myHrp.Position).Magnitude)
+				local hp = tHum and math.floor(tHum.Health) or 0
+				lbl.Text = string.format("%s | %d HP | %dm", plr.DisplayName, hp, dist)
+			end
+		end
+	end
+end))
+
+-- Re-apply Fly on Respawn
+table.insert(Connections, LP.CharacterAdded:Connect(function()
+	task.wait(0.4)
+	if State.fly then
+		enableFly(true)
+	end
+end))
+
+-- ==================== Populate UI Tabs ====================
+-- Tab 1: Move
+addToggle(MainPage, "fly", "Fly (Joystick & Camera)", false, enableFly)
+local updateFlySpeedUI = addValueAdjuster(MainPage, "Fly Speed", State.flySpeed, 10, 10, 300, function(v)
+	State.flySpeed = v
+end)
+
+addToggle(MainPage, "speed", "Custom WalkSpeed", false, function(on)
+	State.speedEnabled = on
+	if not on and getHum() then getHum().WalkSpeed = 16 end
+end)
+local updateWalkSpeedUI = addValueAdjuster(MainPage, "WalkSpeed", State.walkSpeed, 4, 16, 250, function(v)
+	State.walkSpeed = v
+end)
+
+addToggle(MainPage, "jump", "Custom JumpPower", false, function(on)
+	State.jumpEnabled = on
+	if not on and getHum() then getHum().JumpPower = 50 end
+end)
+local updateJumpPowerUI = addValueAdjuster(MainPage, "JumpPower", State.jumpPower, 10, 50, 350, function(v)
+	State.jumpPower = v
+end)
+
+addToggle(MainPage, "noclip", "Noclip (Walk Through Walls)", false, setNoclip)
+addToggle(MainPage, "infjump", "Infinite Jump", false, function(on)
+	State.infJump = on
+	setStatus(on and "Infinite Jump Enabled" or "Infinite Jump Disabled")
+end)
+addToggle(MainPage, "clicktp", "Tap / Click Teleport", false, function(on)
+	State.clickTp = on
+	setStatus(on and "Tap anywhere to TP" or "Tap TP Disabled")
+end)
+
+-- Tab 2: Visuals
+addToggle(VisualPage, "esp", "Player ESP (Wallhack + Info)", false, setEsp)
+addToggle(VisualPage, "fullbright", "Fullbright (No Darkness)", false, setFullbright)
+addToggle(VisualPage, "xray", "X-Ray Map", false, setXray)
+local updateFovUI = addValueAdjuster(VisualPage, "Camera FOV", State.fov, 5, 50, 120, function(v)
+	State.fov = v
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera.FieldOfView = v
+	end
+end)
+addButton(VisualPage, "Reset Camera View", function()
+	local hum = getHum()
+	if hum and Workspace.CurrentCamera then
+		Workspace.CurrentCamera.CameraSubject = hum
+		Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		setStatus("Camera restored to you")
+	end
+end)
+
+-- Tab 3: Players (Mobile Tap Selector + Actions)
+local SelectedBanner = Instance.new("TextLabel")
+SelectedBanner.Size = UDim2.new(1, -4, 0, 24)
+SelectedBanner.BackgroundColor3 = Color3.fromRGB(22, 26, 40)
+SelectedBanner.Text = "Selected: None"
+SelectedBanner.TextColor3 = Color3.fromRGB(185, 170, 255)
+SelectedBanner.Font = Enum.Font.GothamBold
+SelectedBanner.TextSize = 11
+SelectedBanner.ZIndex = 22
+SelectedBanner.Parent = PlayerPage
+Instance.new("UICorner", SelectedBanner).CornerRadius = UDim.new(0, 6)
+
+addButton(PlayerPage, "Teleport To Selected", function()
+	local target = State.selectedPlayer
+	local tHrp = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+	local myHrp = getHRP()
+	if tHrp and myHrp then
+		myHrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, 3)
+		setStatus("Teleported to " .. target.DisplayName)
+	else
+		setStatus("Select a valid player first")
+	end
+end)
+
+addButton(PlayerPage, "Spectate / Unspectate Selected", function()
+	local target = State.selectedPlayer
+	local tHum = target and target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+	if tHum and Workspace.CurrentCamera.CameraSubject ~= tHum then
+		Workspace.CurrentCamera.CameraSubject = tHum
+		setStatus("Spectating " .. target.DisplayName)
+	elseif getHum() then
+		Workspace.CurrentCamera.CameraSubject = getHum()
+		setStatus("Stopped spectating")
+	end
+end)
+
+local PlayerListHolder = Instance.new("Frame")
+PlayerListHolder.Size = UDim2.new(1, -4, 0, 0)
+PlayerListHolder.AutomaticSize = Enum.AutomaticSize.Y
+PlayerListHolder.BackgroundTransparency = 1
+PlayerListHolder.ZIndex = 21
+PlayerListHolder.Parent = PlayerPage
+
+local PListLayout = Instance.new("UIListLayout", PlayerListHolder)
+PListLayout.Padding = UDim.new(0, 4)
+
+local function refreshPlayerList()
+	for _, c in ipairs(PlayerListHolder:GetChildren()) do
+		if c:IsA("TextButton") then c:Destroy() end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			local pBtn = Instance.new("TextButton")
+			pBtn.Size = UDim2.new(1, 0, 0, 26)
+			pBtn.BackgroundColor3 = (State.selectedPlayer == plr) and Color3.fromRGB(115, 88, 245) or Color3.fromRGB(18, 21, 31)
+			pBtn.Text = "  " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+			pBtn.TextColor3 = Color3.fromRGB(235, 238, 250)
+			pBtn.Font = Enum.Font.GothamMedium
+			pBtn.TextSize = 10.5
+			pBtn.TextXAlignment = Enum.TextXAlignment.Left
+			pBtn.ZIndex = 22
+			pBtn.Parent = PlayerListHolder
+			Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 6)
+
+			pBtn.MouseButton1Click:Connect(function()
+				State.selectedPlayer = plr
+				SelectedBanner.Text = "Selected: " .. plr.DisplayName
+				refreshPlayerList()
+			end)
+		end
+	end
+end
+
+refreshPlayerList()
+table.insert(Connections, Players.PlayerAdded:Connect(refreshPlayerList))
+table.insert(Connections, Players.PlayerRemoving:Connect(function(plr)
+	if State.selectedPlayer == plr then
+		State.selectedPlayer = nil
+		SelectedBanner.Text = "Selected: None"
+	end
+	task.defer(refreshPlayerList)
+end))
+
+-- Tab 4: Cmds & Server Utilities
+addButton(CmdsPage, "Reset Character (;re)", function()
+	local hum = getHum()
+	if hum then hum.Health = 0 end
+end)
+
+addButton(CmdsPage, "Rejoin Server (;rj)", function()
+	setStatus("Rejoining server...")
+	TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+end)
+
+addButton(CmdsPage, "Server Hop (;sh)", serverHop)
+
+local CmdHelpLabel = Instance.new("TextLabel")
+CmdHelpLabel.Size = UDim2.new(1, -4, 0, 175)
+CmdHelpLabel.BackgroundColor3 = Color3.fromRGB(16, 19, 29)
+CmdHelpLabel.TextColor3 = Color3.fromRGB(205, 212, 235)
+CmdHelpLabel.Font = Enum.Font.Gotham
+CmdHelpLabel.TextSize = 10.5
+CmdHelpLabel.TextXAlignment = Enum.TextXAlignment.Left
+CmdHelpLabel.TextYAlignment = Enum.TextYAlignment.Top
+CmdHelpLabel.TextWrapped = true
+CmdHelpLabel.ZIndex = 22
+CmdHelpLabel.Text = [[  AVAILABLE CLIENT COMMANDS:
+  ;fly [speed] / ;unfly
+  ;speed [num] / ;jp [num]
+  ;noclip / ;unnoclip
+  ;infjump / ;uninfjump
+  ;clicktp / ;unclicktp
+  ;esp / ;unesp
+  ;fullbright / ;unfullbright
+  ;xray / ;unxray
+  ;fov [50-120]
+  ;goto [player] / ;view [player] / ;unview
+  ;re / ;rj / ;serverhop]]
+CmdHelpLabel.Parent = CmdsPage
+Instance.new("UICorner", CmdHelpLabel).CornerRadius = UDim.new(0, 7)
+
+-- ==================== Command Parser ====================
+local function executeCommand(rawText)
+	local clean = (rawText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if clean == "" then return end
+	clean = clean:gsub("^[;/!]", "")
+
+	local args = {}
+	for word in clean:gmatch("%S+") do
+		table.insert(args, word)
+	end
+	local cmd = (args[1] or ""):lower()
+	local arg1 = args[2]
+
+	if cmd == "fly" then
+		if tonumber(arg1) then
+			updateFlySpeedUI(tonumber(arg1))
+		end
+		enableFly(true)
+	elseif cmd == "unfly" then
+		enableFly(false)
+	elseif cmd == "flyspeed" and tonumber(arg1) then
+		updateFlySpeedUI(tonumber(arg1))
+		setStatus("Fly Speed set to " .. State.flySpeed)
+	elseif cmd == "speed" or cmd == "ws" then
+		local val = tonumber(arg1) or 32
+		State.speedEnabled = true
+		if ToggleUpdaters["speed"] then ToggleUpdaters["speed"](true, false) end
+		updateWalkSpeedUI(val)
+		setStatus("WalkSpeed: " .. State.walkSpeed)
+	elseif cmd == "unspeed" or cmd == "unws" then
+		State.speedEnabled = false
+		if ToggleUpdaters["speed"] then ToggleUpdaters["speed"](false, false) end
+		if getHum() then getHum().WalkSpeed = 16 end
+		setStatus("WalkSpeed reset")
+	elseif cmd == "jp" or cmd == "jumppower" then
+		local val = tonumber(arg1) or 80
+		State.jumpEnabled = true
+		if ToggleUpdaters["jump"] then ToggleUpdaters["jump"](true, false) end
+		updateJumpPowerUI(val)
+		setStatus("JumpPower: " .. State.jumpPower)
+	elseif cmd == "noclip" then
+		setNoclip(true)
+	elseif cmd == "unnoclip" or cmd == "clip" then
+		setNoclip(false)
+	elseif cmd == "infjump" then
+		State.infJump = true
+		if ToggleUpdaters["infjump"] then ToggleUpdaters["infjump"](true, false) end
+		setStatus("Infinite Jump Enabled")
+	elseif cmd == "uninfjump" then
+		State.infJump = false
+		if ToggleUpdaters["infjump"] then ToggleUpdaters["infjump"](false, false) end
+		setStatus("Infinite Jump Disabled")
+	elseif cmd == "clicktp" then
+		State.clickTp = true
+		if ToggleUpdaters["clicktp"] then ToggleUpdaters["clicktp"](true, false) end
+		setStatus("Tap/Click TP Enabled")
+	elseif cmd == "unclicktp" then
+		State.clickTp = false
+		if ToggleUpdaters["clicktp"] then ToggleUpdaters["clicktp"](false, false) end
+		setStatus("Tap/Click TP Disabled")
+	elseif cmd == "esp" then
+		setEsp(true)
+	elseif cmd == "unesp" then
+		setEsp(false)
+	elseif cmd == "fullbright" or cmd == "fb" then
+		setFullbright(true)
+	elseif cmd == "unfullbright" or cmd == "unfb" then
+		setFullbright(false)
+	elseif cmd == "xray" then
+		setXray(true)
+	elseif cmd == "unxray" then
+		setXray(false)
+	elseif cmd == "fov" and tonumber(arg1) then
+		updateFovUI(tonumber(arg1))
+		setStatus("FOV set to " .. State.fov)
+	elseif cmd == "goto" or cmd == "tp" then
+		local target = findPlayerByPartialName(arg1)
+		local tHrp = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+		local myHrp = getHRP()
+		if tHrp and myHrp then
+			myHrp.CFrame = tHrp.CFrame * CFrame.new(0, 0, 3)
+			setStatus("Teleported to " .. target.DisplayName)
+		else
+			setStatus("Player not found")
+		end
+	elseif cmd == "view" or cmd == "spectate" then
+		local target = findPlayerByPartialName(arg1)
+		local tHum = target and target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+		if tHum then
+			Workspace.CurrentCamera.CameraSubject = tHum
+			setStatus("Viewing " .. target.DisplayName)
+		else
+			setStatus("Player not found")
+		end
+	elseif cmd == "unview" or cmd == "unspectate" then
+		if getHum() then
+			Workspace.CurrentCamera.CameraSubject = getHum()
+			setStatus("Camera restored")
+		end
+	elseif cmd == "re" or cmd == "reset" then
+		if getHum() then getHum().Health = 0 end
+	elseif cmd == "rj" or cmd == "rejoin" then
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+	elseif cmd == "sh" or cmd == "serverhop" then
+		serverHop()
+	elseif cmd == "cmds" or cmd == "help" then
+		for k, p in pairs(Pages) do
+			p.Visible = (k == "Cmds")
+			Tabs[k].BackgroundColor3 = (k == "Cmds") and Color3.fromRGB(115, 88, 245) or Color3.fromRGB(20, 24, 36)
+			Tabs[k].TextColor3 = (k == "Cmds") and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 192, 215)
+		end
+	else
+		setStatus("Unknown command: " .. cmd)
+	end
+end
+
+RunCmdBtn.MouseButton1Click:Connect(function()
+	executeCommand(CmdBox.Text)
+	CmdBox.Text = ""
+end)
+
+CmdBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		executeCommand(CmdBox.Text)
+		CmdBox.Text = ""
+	end
+end)
